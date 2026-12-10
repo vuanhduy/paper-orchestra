@@ -170,6 +170,50 @@ class ExtensionPlanningTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(InvalidOutputError):
                 validate_roadmap(output, {"S0001"}, papers)
 
+    def test_ungrounded_literature_error_names_the_extension_and_paper(self):
+        papers = [{"id": "L0001", "abstract": paper_record()["abstract"]}]
+        output = roadmap_output()
+        output["items"][0]["source_ids"] = ["S0002"]
+        with self.assertRaisesRegex(InvalidOutputError, r"E1.*L0001.*S0002"):
+            validate_roadmap(output, {"S0001", "S0002"}, papers)
+
+    def test_roadmap_retries_with_feedback_after_ungrounded_literature(self):
+        ungrounded = roadmap_output()
+        ungrounded["items"][0]["source_ids"] = ["S0002"]
+        assessment = source_assessment()
+        assessment["summary"].append({"id": "S0002", "statement": "Another observation."})
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "methods.agents.extension_planning_agent.generate_for_agent",
+            side_effect=[
+                SimpleNamespace(output={"queries": ["stability"]}),
+                SimpleNamespace(output=ungrounded),
+                SimpleNamespace(output=roadmap_output()),
+            ],
+        ) as generate, patch.object(
+            ExtensionPlanningAgent, "_search", return_value=[paper_record()],
+        ):
+            agent = ExtensionPlanningAgent(workflow_config(), LiteratureCache(Path(directory)))
+            _, _, roadmap = agent.run(assessment, cutoff="2026-12", on_progress=lambda *_: None)
+        self.assertEqual(roadmap["items"][0]["source_ids"], ["S0001"])
+        retry_payload = json.loads(generate.call_args_list[2].args[2][0].text)
+        self.assertIn("E1", retry_payload["validation_feedback"])
+        self.assertIn("rejected_roadmap", retry_payload)
+
+    def test_roadmap_stops_after_three_invalid_attempts(self):
+        invalid = roadmap_output()
+        invalid["items"][0]["depends_on"] = ["E1"]
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "methods.agents.extension_planning_agent.generate_for_agent",
+            side_effect=[SimpleNamespace(output={"queries": ["stability"]})]
+            + [SimpleNamespace(output=invalid)] * 3,
+        ) as generate, patch.object(
+            ExtensionPlanningAgent, "_search", return_value=[paper_record()],
+        ):
+            agent = ExtensionPlanningAgent(workflow_config(), LiteratureCache(Path(directory)))
+            with self.assertRaises(InvalidOutputError):
+                agent.run(source_assessment(), cutoff="2026-12", on_progress=lambda *_: None)
+        self.assertEqual(generate.call_count, 4)
+
     def test_malformed_provider_metadata_is_fatal_not_an_empty_success(self):
         with tempfile.TemporaryDirectory() as directory, patch(
             "methods.agents.extension_planning_agent.generate_for_agent",
