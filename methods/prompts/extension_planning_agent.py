@@ -34,6 +34,10 @@ validation. Express comparisons as interpretations, not established refutations.
 Later research can motivate an extension but cannot by itself invalidate an
 earlier novelty claim. Unknown historical classification must remain unknown.
 
+Every literature ID listed in an extension must have at least one comparison
+whose source_id is one of that extension's own source_ids; otherwise omit the ID
+and state the unresolved support in evidence_limits.
+
 Each proposed extension needs its source observation IDs, proposed contribution,
 difference from reported work, supporting literature IDs (possibly empty),
 explicit evidence limits, required work, observable success criteria, priority,
