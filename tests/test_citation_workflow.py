@@ -74,6 +74,30 @@ class CitationWorkflowTests(unittest.TestCase):
     def report(self):
         return json.loads((self.output / "unresolved_citations.json").read_text())
 
+    def test_discovery_can_stop_before_literature_synthesis(self):
+        agent = self.agent()
+        with patch("methods.agents.literature_review_agent.search_openalex_papers",
+                   return_value=[]), patch(
+            "utils.workflow_config.generate",
+            return_value=self.response({"query": "ViT-B"}),
+        ), patch.object(agent, "_synthesize_content", return_value=LATEX) as synthesize:
+            discovery = agent.discover(str(self.outline), "2024-09")
+            synthesize.assert_not_called()
+            self.assertEqual(self.report()["unresolved_citations"][0]["hint"], "ViT-B")
+        resumed_agent = self.agent()
+        with patch.object(resumed_agent, "_synthesize_content", return_value=LATEX) as synthesize:
+            resumed_agent.finish(discovery)
+        synthesize.assert_called_once()
+        updated = json.loads((self.output / "outline_v1.json").read_text())
+        self.assertEqual(updated["unresolved_citations"][0]["hint"], "ViT-B")
+
+    def test_incomplete_draft_identifies_and_escapes_dismissal_reason(self):
+        marked = mark_incomplete_draft(LATEX, [{
+            "id": "C1", "hint": "Example", "section": "Methods",
+            "dismissal_reason": "Irrelevant & unavailable",
+        }])
+        self.assertIn(r"Dismissed: Irrelevant \& unavailable.", marked)
+
     def test_unmatched_vit_b_continues_to_synthesis_and_preserves_repair_information(self):
         with patch("methods.agents.literature_review_agent.search_openalex_papers",
                    return_value=[self.record]) as search, patch(

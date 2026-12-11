@@ -102,9 +102,12 @@ def read_unresolved(citation_map_path: str) -> list[dict]:
         not isinstance(issue, dict)
         or any(not isinstance(issue.get(field), str) or not issue[field].strip()
                for field in ("id", "hint", "section"))
+        or ("dismissal_reason" in issue and (
+            not isinstance(issue["dismissal_reason"], str) or not issue["dismissal_reason"].strip()
+        ))
         for issue in issues
     ):
-        raise ConfigurationError("Unresolved citation entries must include an ID, hint, and section.")
+        raise ConfigurationError("Unresolved citations need an ID, hint, section, and any dismissal reason must be nonempty.")
     return issues
 
 
@@ -153,6 +156,8 @@ def mark_incomplete_draft(latex: str, issues: list[dict]) -> str:
     items = "\n".join(
         r"\item \textbf{[citation needed: " + escape_latex_text(issue["id"]) + "]} "
         + escape_latex_text(issue["hint"]) + " (" + escape_latex_text(issue["section"]) + ")."
+        + (" Dismissed: " + escape_latex_text(issue["dismissal_reason"]) + "."
+           if issue.get("dismissal_reason") else "")
         for issue in issues
     )
     notice = (

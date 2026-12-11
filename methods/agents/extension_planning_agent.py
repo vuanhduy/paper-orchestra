@@ -238,6 +238,25 @@ class ExtensionPlanningAgent:
         journal_guidance: str = "",
         on_progress: Callable[[dict, dict], None],
     ) -> tuple[dict, dict, dict]:
+        literature, unresolved = self.discover(
+            assessment, cutoff=cutoff, publication_date=publication_date,
+            context=context, on_progress=on_progress,
+        )
+        roadmap = self.plan(
+            assessment, literature, context=context, journal_guidance=journal_guidance,
+        )
+        return literature, unresolved, roadmap
+
+    def discover(
+        self,
+        assessment: dict,
+        *,
+        cutoff: str,
+        publication_date: date | None = None,
+        context: str = "",
+        on_progress: Callable[[dict, dict], None],
+        capture_candidates: bool = False,
+    ) -> tuple[dict, dict]:
         boundary = cutoff_boundary(cutoff)
         selected, omitted = assessment_context(assessment)
         response = generate_for_agent(
@@ -260,6 +279,8 @@ class ExtensionPlanningAgent:
             "omitted_source_ids": omitted,
             "evidence_limit": "Provider metadata and abstracts only; not exhaustive or independent verification.",
         }
+        if capture_candidates:
+            literature["preflight_candidates"] = []
         unresolved = {"status": "discovery_in_progress", "unresolved_citations": []}
 
         def persist_miss(hint: str, reason: str) -> None:
@@ -278,6 +299,8 @@ class ExtensionPlanningAgent:
             records = self._search(query, cutoff)
             if not isinstance(records, list) or any(not isinstance(record, dict) for record in records):
                 raise InvalidOutputError("Literature discovery returned malformed paper records.")
+            if capture_candidates:
+                literature["preflight_candidates"].append({"query": query, "records": records})
             literature["queries"].append({"query": query, "candidate_count": len(records)})
             usable = 0
             for record in records:
@@ -346,6 +369,17 @@ class ExtensionPlanningAgent:
             "partial_assessment" if unresolved["unresolved_citations"] else "citations_resolved"
         )
         on_progress(literature, unresolved)
+        return literature, unresolved
+
+    def plan(
+        self,
+        assessment: dict,
+        literature: dict,
+        *,
+        context: str = "",
+        journal_guidance: str = "",
+    ) -> dict:
+        selected, _ = assessment_context(assessment)
         payload: dict[str, object] = {
             "schema": Roadmap.model_json_schema(), "source_observations": selected,
             "literature": literature, "research_context": context,
@@ -387,4 +421,4 @@ class ExtensionPlanningAgent:
         if not journal_guidance:
             for item in roadmap["items"]:
                 item["journal_guidance"] = "Not supplied; suitability unassessed."
-        return literature, unresolved, roadmap
+        return roadmap

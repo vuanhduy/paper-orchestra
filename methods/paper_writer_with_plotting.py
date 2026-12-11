@@ -24,7 +24,7 @@ from pathlib import Path
 
 from concurrent.futures import ThreadPoolExecutor
 from methods.agents.outline_agent import OutlineAgent
-from methods.agents.literature_review_agent import HybridLiteratureAgent
+from methods.agents.literature_review_agent import HybridLiteratureAgent, WritingDiscovery
 from methods.agents.section_writing_agent import SectionWritingAgent
 from methods.agents.content_refinement_agent import ContentRefinementAgent
 from methods.agents.plotting_agent import PlottingAgent
@@ -51,6 +51,7 @@ def write_single_paper(
     plotting_max_critic_rounds: int = 3,
     workflow_config: WorkflowConfig | None = None,
     literature_cache: LiteratureCache | None = None,
+    preflight_discovery: WritingDiscovery | None = None,
 ):
     if literature_cache is None:
         literature_cache = LiteratureCache(Path(__file__).resolve().parents[1] / ".literature_cache")
@@ -67,6 +68,10 @@ def write_single_paper(
     time_log = {}
     time_log["Start_Time_Absolute"] = time.time()
 
+    if preflight_discovery is not None and (
+        osp.lexists(latex_writeup_dir) or osp.lexists(pdf_file)
+    ):
+        raise ConfigurationError("Preflight output already contains writing artifacts.")
     if osp.exists(latex_writeup_dir):
         shutil.rmtree(latex_writeup_dir)
     if osp.exists(pdf_file):
@@ -113,23 +118,29 @@ def write_single_paper(
             ###############################################################################################
             # Step 1: Call outline agent
             _t0 = time.time()
-            outline_agent = OutlineAgent(
-                model_name=workflow_config.model_for("outline") if workflow_config else writer_model_name,
-                cutoff_date=research_cutoff, **agent_options,
-            )
             outline_file_path = osp.join(base_dir, "outline.json")
-            outline_agent.run(
-                idea_file=idea_file_path,
-                experimental_log_file=experimental_log_file_path,
-                latex_template_file=latex_template_path,
-                conference_guidelines_file=guidelines_path,
-                output_filepath=outline_file_path,
-            )
+            if preflight_discovery is None:
+                outline_agent = OutlineAgent(
+                    model_name=workflow_config.model_for("outline") if workflow_config else writer_model_name,
+                    cutoff_date=research_cutoff, **agent_options,
+                )
+                outline_agent.run(
+                    idea_file=idea_file_path,
+                    experimental_log_file=experimental_log_file_path,
+                    latex_template_file=latex_template_path,
+                    conference_guidelines_file=guidelines_path,
+                    output_filepath=outline_file_path,
+                )
+            else:
+                with open(outline_file_path, "x", encoding="utf-8") as file:
+                    json.dump(preflight_discovery.outline, file, ensure_ascii=False, indent=2)
             time_log["OutlineAgent"] = time.time() - _t0
 
             ###############################################################################################
             # Step 2: Call HybridLiteratureAgent and PlottingAgent in parallel
             literature_agent_output_dir = osp.join(base_dir, "literature_agent_output")
+            if preflight_discovery is not None:
+                os.mkdir(literature_agent_output_dir)
 
             def run_literature_agent():
                 print("[DEBUG] Starting run_literature_agent")
@@ -144,10 +155,13 @@ def write_single_paper(
                     literature_cache=literature_cache,
                     **agent_options,
                 )
-                literature_agent.run(
-                    outline_path=outline_file_path,
-                    cutoff_date=research_cutoff,
-                )
+                if preflight_discovery is None:
+                    literature_agent.run(
+                        outline_path=outline_file_path,
+                        cutoff_date=research_cutoff,
+                    )
+                else:
+                    literature_agent.finish(preflight_discovery)
                 print("[DEBUG] Finished run_literature_agent")
                 return True
 
@@ -234,8 +248,10 @@ def write_single_paper(
                 base_dir, "content_refinement_workdir"
             )
             if os.path.exists(content_refinement_workdir):
+                if preflight_discovery is not None:
+                    raise ConfigurationError("Preflight refinement output already exists.")
                 shutil.rmtree(content_refinement_workdir)
-            os.makedirs(content_refinement_workdir, exist_ok=True)
+            os.makedirs(content_refinement_workdir, exist_ok=preflight_discovery is None)
 
             shutil.copytree(
                 latex_writeup_dir,
@@ -270,7 +286,12 @@ def write_single_paper(
             print(
                 f" >> Copying final PDF from  {content_refinment_agent_output_pdf_path} to {final_pdf_path}...\n"
             )
-            shutil.copy(content_refinment_agent_output_pdf_path, final_pdf_path)
+            if preflight_discovery is None:
+                shutil.copy(content_refinment_agent_output_pdf_path, final_pdf_path)
+            else:
+                with open(content_refinment_agent_output_pdf_path, "rb") as source, \
+                        open(final_pdf_path, "xb") as target:
+                    shutil.copyfileobj(source, target)
             if read_unresolved(citation_map_path):
                 print("ERROR: This PDF is an incomplete draft with unresolved citations. "
                       f"Repair inputs using {literature_agent_output_dir}/unresolved_citations.json.")

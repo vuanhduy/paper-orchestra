@@ -69,6 +69,26 @@ def roadmap_output(*, literature: bool = True) -> dict:
 
 
 class ExtensionPlanningTests(unittest.TestCase):
+    def test_discovery_can_stop_before_roadmap_and_plan_from_its_results(self):
+        with tempfile.TemporaryDirectory() as directory:
+            agent = ExtensionPlanningAgent(workflow_config(), LiteratureCache(Path(directory)))
+            with patch.object(agent, "_search", return_value=[paper_record()]) as search, patch(
+                "methods.agents.extension_planning_agent.generate_for_agent",
+                side_effect=[
+                    SimpleNamespace(output={"queries": ["measurement stability"]}),
+                    SimpleNamespace(output=roadmap_output()),
+                ],
+            ) as generate:
+                literature, unresolved = agent.discover(
+                    source_assessment(), cutoff="2026-12", on_progress=lambda *_: None,
+                )
+                self.assertEqual(generate.call_count, 1)
+                self.assertEqual(unresolved["status"], "citations_resolved")
+                roadmap = agent.plan(source_assessment(), literature)
+                self.assertEqual(generate.call_count, 2)
+                search.assert_called_once()
+                self.assertTrue(roadmap["requires_researcher_approval"])
+
     def test_strict_cutoff_and_uncertain_historical_dates(self):
         boundary = cutoff_boundary("2026-12")
         self.assertEqual(publication_interval({"publicationDate": "2026-12-01"})[0], boundary)

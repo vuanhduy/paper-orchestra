@@ -4,7 +4,7 @@ The assessment workflow reads a supplied research PDF, records page-grounded
 observations, searches related literature, and proposes a prioritized extension
 roadmap. It does not modify the source PDF, run experiments, generate a journal
 manuscript, or certify scientific validity, novelty, publisher permissions, or
-submission readiness. The existing writing CLI and Streamlit UI are unchanged.
+submission readiness. Normal writing and Streamlit behavior are unchanged.
 
 For CLI-backed orchestration from Copilot in a separate research directory,
 use the [paper-orchestra-assessment skill](copilot-assessment-skill.md).
@@ -203,11 +203,12 @@ extension, and permission requirements before acting.
 | Model, authentication, rate-limit, or search failure | Resolve the provider error, retain existing artifacts, and start a fresh run. The workflow does not switch providers automatically. |
 | Cached response is corrupt or needs updating | Rerun with `--refresh_literature_cache`, using a fresh output directory. Failed fetches are not saved as successful responses. |
 
-Assessment does **not** consume the writing workflow's `local_citations.json`
-repair manifest. Review missing evidence manually or select another configured
-discovery backend on a fresh run; no automatic repair or provider fallback is
-implied. Keep input PDFs, extracted text, reports, and literature caches private
-when they contain sensitive research.
+Ordinary assessment does **not** consume `local_citations.json`. The opt-in
+[citation preflight](citation-preflight.md) can use a separate shared local
+library, recheck a frozen discovery snapshot, and explicitly continue after
+repairs or documented dismissals. It does not resume ordinary assessment runs.
+No automatic provider fallback is implied. Keep input PDFs, extracted text,
+reports, snapshots, and literature caches private when they contain sensitive research.
 
 ## Validation
 
