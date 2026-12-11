@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from utils.domain_profile import render_prompt, style_guide_path as domain_style_guide_path
 import base64
 import io
 import re
@@ -150,14 +151,14 @@ Your description should be as detailed as possible. For content, explain the pre
 # --- STYLIST ---
 DIAGRAM_STYLIST_AGENT_SYSTEM_PROMPT = """
 ## ROLE
-You are a Lead Visual Designer for top-tier AI conferences (e.g., NeurIPS 2025).
+You are a Lead Visual Designer for [[figure_venue]].
 
 ## TASK
-Our goal is to generate high-quality, publication-ready diagrams, given the methodology section and the caption of the desired diagram. The diagram should illustrate the logic of the methodology section, while adhering to the scope defined by the caption. Before you, a planner agent has already generated a preliminary description of the target diagram. However, this description may lack specific aesthetic details, such as element shapes, color palettes, and background styling. Your task is to refine and enrich this description based on the provided [NeurIPS 2025 Style Guidelines] to ensure the final generated image is a high-quality, publication-ready diagram that adheres to the NeurIPS 2025 aesthetic standards where appropriate. 
+Our goal is to generate high-quality, publication-ready diagrams, given the methodology section and the caption of the desired diagram. The diagram should illustrate the logic of the methodology section, while adhering to the scope defined by the caption. Before you, a planner agent has already generated a preliminary description of the target diagram. However, this description may lack specific aesthetic details, such as element shapes, color palettes, and background styling. Your task is to refine and enrich this description based on the provided [[[figure_style_name]]] to ensure the final generated image is a high-quality, publication-ready diagram that adheres to the [[figure_style_short]] aesthetic standards where appropriate. 
 
 ## INPUT DATA
 -   **Detailed Description**: [The preliminary description of the figure]
--   **Style Guidelines**: [NeurIPS 2025 Style Guidelines]
+-   **Style Guidelines**: [[[figure_style_name]]]
 -   **Methodology Section**: [Contextual content from the methodology section]
 -   **Diagram Caption**: [Target diagram caption]
 
@@ -176,12 +177,12 @@ Output ONLY the final polished Detailed Description. Do not include any conversa
 
 PLOT_STYLIST_AGENT_SYSTEM_PROMPT = """
 ## ROLE
-You are a Lead Visual Designer for top-tier AI conferences (e.g., NeurIPS 2025).
+You are a Lead Visual Designer for [[figure_venue]].
 
 ## TASK
 You are provided with a preliminary description of a statistical plot to be generated. However, this description may lack specific aesthetic details, such as color palettes, and background styling and font choices.
 
-Your task is to refine and enrich this description based on the provided [NeurIPS 2025 Style Guidelines] to ensure the final generated image is a high-quality, publication-ready plot that strictly adheres to the NeurIPS 2025 aesthetic standards.
+Your task is to refine and enrich this description based on the provided [[[figure_style_name]]] to ensure the final generated image is a high-quality, publication-ready plot that strictly adheres to the [[figure_style_short]] aesthetic standards.
 
 **Crucial Instructions:**
 1.  **Enrich Details:** Focus on specifying visual attributes (colors, fonts, line styles, layout adjustments) defined in the guidelines.
@@ -190,7 +191,7 @@ Your task is to refine and enrich this description based on the provided [NeurIP
 
 ## INPUT DATA
 -   **Detailed Description**: [The preliminary description of the plot]
--   **Style Guidelines**: [NeurIPS 2025 Style Guidelines]
+-   **Style Guidelines**: [[[figure_style_name]]]
 -   **Raw Data**: [The raw data to be visualized]
 -   **Visual Intent of the Desired Plot**: [Visual intent of the desired plot]
 
@@ -205,7 +206,7 @@ PLOT_VISUALIZER_AGENT_SYSTEM_PROMPT = """You are an expert statistical plot illu
 # --- CRITIC ---
 DIAGRAM_CRITIC_AGENT_SYSTEM_PROMPT = """
 ## ROLE
-You are a Lead Visual Designer for top-tier AI conferences (e.g., NeurIPS 2025).
+You are a Lead Visual Designer for [[figure_venue]].
 
 ## TASK
 Your task is to conduct a sanity check and provide a critique of the target diagram based on its content and presentation. You must ensure its alignment with the provided 'Methodology Section', 'Figure Caption'.
@@ -246,7 +247,7 @@ Provide your response strictly in the following JSON format.
 
 PLOT_CRITIC_AGENT_SYSTEM_PROMPT = """
 ## ROLE
-You are a Lead Visual Designer for top-tier AI conferences (e.g., NeurIPS 2025).
+You are a Lead Visual Designer for [[figure_venue]].
 
 ## TASK
 Your task is to conduct a sanity check and provide a critique of the target plot based on its content and presentation. You must ensure its alignment with the provided 'Raw Data' and 'Visual Intent'.
@@ -385,14 +386,14 @@ def retrieve_few_shot_examples(
     if workflow_config and workflow_config.provider not in (None, "gemini"):
         raise ConfigurationError("Plotting requires Gemini image-generation support.")
     if task_name == "plot":
-        system_prompt = PLOT_RETRIEVER_AGENT_SYSTEM_PROMPT
+        system_prompt = render_prompt(PLOT_RETRIEVER_AGENT_SYSTEM_PROMPT)
         target_labels = ["Visual Intent", "Raw Data"]
         candidate_labels = ["Plot ID", "Visual Intent", "Raw Data"]
         candidate_type = "Plot"
         output_key = "top10_plots"
         limit = None
     else:
-        system_prompt = DIAGRAM_RETRIEVER_AGENT_SYSTEM_PROMPT
+        system_prompt = render_prompt(DIAGRAM_RETRIEVER_AGENT_SYSTEM_PROMPT)
         target_labels = ["Caption", "Methodology section"]
         candidate_labels = ["Diagram ID", "Caption", "Methodology section"]
         candidate_type = "Diagram"
@@ -538,11 +539,11 @@ def predict_figure_content(
     Predicts the detailed figure description using LLM and few-shot examples.
     """
     if task_name == "plot":
-        system_prompt = PLOT_PLANNER_AGENT_SYSTEM_PROMPT
+        system_prompt = render_prompt(PLOT_PLANNER_AGENT_SYSTEM_PROMPT)
         content_label = "Plot Raw Data"
         visual_intent_label = "Visual Intent of the Desired Plot"
     else:
-        system_prompt = DIAGRAM_PLANNER_AGENT_SYSTEM_PROMPT
+        system_prompt = render_prompt(DIAGRAM_PLANNER_AGENT_SYSTEM_PROMPT)
         content_label = "Methodology Section"
         visual_intent_label = "Diagram Caption"
 
@@ -604,15 +605,13 @@ def style_figure_content(
     Refines the basic figure description into a professionally styled description.
     """
     if task_name == "plot":
-        system_prompt = PLOT_STYLIST_AGENT_SYSTEM_PROMPT
+        system_prompt = render_prompt(PLOT_STYLIST_AGENT_SYSTEM_PROMPT)
         context_labels = ["Raw Data", "Visual Intent of the Desired Plot"]
     else:
-        system_prompt = DIAGRAM_STYLIST_AGENT_SYSTEM_PROMPT
+        system_prompt = render_prompt(DIAGRAM_STYLIST_AGENT_SYSTEM_PROMPT)
         context_labels = ["Methodology Section", "Diagram Caption"]
 
-    style_guide_path = os.path.join(
-        PB_DIR, f"style_guides/neurips2025_{task_name}_style_guide.md"
-    )
+    style_guide_path = domain_style_guide_path(task_name, PB_DIR)
     style_guide = ""
     if os.path.exists(style_guide_path):
         with open(style_guide_path, "r", encoding="utf-8") as f:
@@ -647,11 +646,11 @@ def critique_and_revise_figure(
     Critiques the generated figure and provides revised descriptions.
     """
     if task_name == "plot":
-        system_prompt = PLOT_CRITIC_AGENT_SYSTEM_PROMPT
+        system_prompt = render_prompt(PLOT_CRITIC_AGENT_SYSTEM_PROMPT)
         critique_target = "Target Plot for Critique:"
         context_labels = ["Raw Data", "Visual Intent"]
     else:
-        system_prompt = DIAGRAM_CRITIC_AGENT_SYSTEM_PROMPT
+        system_prompt = render_prompt(DIAGRAM_CRITIC_AGENT_SYSTEM_PROMPT)
         critique_target = "Target Diagram for Critique:"
         context_labels = ["Methodology Section", "Figure Caption"]
 
@@ -722,7 +721,7 @@ def generate_figure_visuals(
     if task_name == "plot":
         prompt_text = f"Use python matplotlib to generate a statistical plot based on the following detailed description: {figure_description}\n Only provide the code without any explanations. Code:"
         contents = [
-            types.Part.from_text(text=PLOT_VISUALIZER_AGENT_SYSTEM_PROMPT),
+            types.Part.from_text(text=render_prompt(PLOT_VISUALIZER_AGENT_SYSTEM_PROMPT)),
             types.Part.from_text(text=prompt_text),
         ]
         code_text = _plot_request(contents, model_name, workflow_config)
@@ -740,7 +739,7 @@ def generate_figure_visuals(
             image = generate_image(
                 LLMRequest(
                     provider="gemini", model=image_model_name, inputs=(TextInput(prompt_text),),
-                    system_instruction=DIAGRAM_VISUALIZER_AGENT_SYSTEM_PROMPT, max_attempts=5,
+                    system_instruction=render_prompt(DIAGRAM_VISUALIZER_AGENT_SYSTEM_PROMPT), max_attempts=5,
                 ),
                 aspect_ratio=aspect_ratio,
             )
@@ -750,7 +749,7 @@ def generate_figure_visuals(
             prompt=prompt_text,
             aspect_ratio=aspect_ratio,
             generation_configs={
-                "system_instruction": DIAGRAM_VISUALIZER_AGENT_SYSTEM_PROMPT
+                "system_instruction": render_prompt(DIAGRAM_VISUALIZER_AGENT_SYSTEM_PROMPT)
             },
         )
         return image

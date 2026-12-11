@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from utils.domain_profile import render_prompt
 from utils.common_utils import load_md_file
 from utils.gemini_utils import call_gemini_with_contents
 import json
@@ -40,7 +41,7 @@ class OutlineAgent:
         output_filepath: str = None,
     ):
         parts = [
-            outline_agent_system_prompt.format(cutoff_date=self.cutoff_date),
+            render_prompt(outline_agent_system_prompt, format_safe=True).format(cutoff_date=self.cutoff_date),
             "'idea.md':\n" + load_md_file(idea_file),
             "'experimental_log.md':\n" + load_md_file(experimental_log_file),
             "'template.tex':\n" + load_md_file(latex_template_file),

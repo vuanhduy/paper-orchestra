@@ -35,3 +35,8 @@ and unresolved questions; not independent verification of its experiments.
 **Extension roadmap**:
 Proposed research additions and the evidence required to evaluate them, rather
 than a record of completed new research.
+
+**Domain profile**:
+A named set of field-specific wording and style choices applied to the writing and
+review prompts; it never changes integrity rules such as no leakage, no invented
+citations, or exact quotes.

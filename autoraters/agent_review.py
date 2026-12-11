@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from utils.domain_profile import render_prompt
 import os
 import json
 import numpy as np
@@ -172,7 +173,7 @@ Here is the paper you are asked to review:
     return review
 
 
-meta_reviewer_system_prompt = """You are a very knowledgeable and experienced area chair at a top-tier machine learning conference.
+meta_reviewer_system_prompt = """You are a very knowledgeable and experienced area chair at [[review_venue]].
 You are in charge of meta-reviewing a paper that was reviewed by {reviewer_count} reviewers.
 Your job is to aggregate the reviews into a single meta-review in the same format.
 You are an inclusive area chair. You tend to hear from all reviewers' opinions and combine them with your own judgments to make the final decision."""
@@ -212,6 +213,6 @@ Review {i + 1}/{len(reviews)}:
     base_prompt = AGENTREVIEW_INSTRUCTIONS + review_text
     return _generate_review(
         base_prompt, model, temperature,
-        meta_reviewer_system_prompt.format(reviewer_count=len(reviews)),
+        render_prompt(meta_reviewer_system_prompt, format_safe=True).format(reviewer_count=len(reviews)),
         workflow_config,
     )

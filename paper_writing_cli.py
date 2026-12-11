@@ -20,6 +20,10 @@ from datetime import datetime
 from dataclasses import asdict
 from pathlib import Path
 
+from utils.domain_profile import (
+    DEFAULT_PROFILE, DomainProfileError, active_profile_name, available_profiles, load_profile,
+    set_active_profile,
+)
 from utils.llm_adapters import BackendError, ConfigurationError
 from utils.workflow_config import has_figure_files, resolve_workflow_config, validate_workflow
 from utils.literature_cache import LiteratureCache
@@ -123,7 +127,19 @@ def main():
         help="Maximum rounds of self-correction in the plotting agent.",
     )
 
+    parser.add_argument(
+        "--domain_profile",
+        default=None,
+        help="Domain profile for the writing and review prompts (a name under profiles/). "
+        f"Available: {', '.join(available_profiles())}. Default: {DEFAULT_PROFILE}, "
+        "or the PAPER_ORCHESTRA_DOMAIN_PROFILE environment variable.",
+    )
+
     args = parser.parse_args()
+    try:
+        domain_profile = set_active_profile(args.domain_profile or active_profile_name())
+    except DomainProfileError as exc:
+        parser.error(str(exc))
     if not args.citation_preflight and any(
         (args.preflight_dir, args.citation_library_dir, args.citation_dismissals)
     ):
@@ -226,6 +242,7 @@ def main():
             "use_plotting": args.use_plotting, "plotting_model_name": args.plotting_model_name,
             "image_model_name": args.image_model_name,
             "plotting_max_critic_rounds": args.plotting_max_critic_rounds,
+            "domain_profile": domain_profile, "domain_profile_fields": load_profile(domain_profile),
         }
         try:
             fingerprint = input_fingerprint(settings, {"materials": materials, "template": template})
