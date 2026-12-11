@@ -18,6 +18,7 @@ import re
 import datetime
 import threading
 import hashlib
+from dataclasses import dataclass, field
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List, Optional, Dict
@@ -68,6 +69,16 @@ class PaperData(BaseModel):
     paper_id: Optional[str] = None
 
 
+@dataclass
+class WritingDiscovery:
+    outline: dict
+    registry: Dict[str, PaperData]
+    paper_sections: Dict[str, set[str]]
+    unresolved_citations: list[dict]
+    cutoff_date: str
+    candidates: list[dict] = field(default_factory=list)
+
+
 class WriterOutput(BaseModel):
     sections_written: List[str]
     latex_code: str
@@ -96,6 +107,8 @@ class HybridLiteratureAgent:
         self.local_citations = load_local_citations(Path(idea_path).parent)
         self.unresolved_citations: list[dict] = []
         self.discovery_complete = False
+        self.capture_candidates = False
+        self.preflight_candidates: list[dict] = []
         self.context_paths = {
             "idea.md": idea_path,
             "experimental_log.md": experimental_log_path,
@@ -121,7 +134,16 @@ class HybridLiteratureAgent:
     ):
         if not cutoff_date:
             cutoff_date = datetime.datetime.now().strftime("%Y-%m")
+        discovery = self.discover(outline_path, cutoff_date)
+        self.finish(discovery)
 
+    def discover(
+        self,
+        outline_path: str,
+        cutoff_date: str,
+        *,
+        capture_candidates: bool = False,
+    ) -> WritingDiscovery:
         self._safe_print(
             f"🚀 Starting Fast Hybrid Literature Agent (Cutoff: {cutoff_date}, Threads: {self.max_workers})..."
         )
@@ -129,11 +151,12 @@ class HybridLiteratureAgent:
         with open(outline_path, "r") as f:
             outline = json.load(f)
 
-        outline_output_path = f"{self.output_dir}/outline_v1.json"
         unique_papers_registry: Dict[str, PaperData] = {}
         self.paper_sections = {}
         self.unresolved_citations = []
         self.discovery_complete = False
+        self.capture_candidates = capture_candidates
+        self.preflight_candidates = []
         self._save_citation_status()
         processed_tasks = set()
 
@@ -160,7 +183,21 @@ class HybridLiteratureAgent:
         self._safe_print(
             f"\n✨ Final Count: {len(unique_papers_registry)} unique enriched papers retrieved."
         )
+        return WritingDiscovery(
+            outline, unique_papers_registry, self.paper_sections, self.unresolved_citations,
+            cutoff_date, self.preflight_candidates,
+        )
 
+    def finish(
+        self,
+        discovery: WritingDiscovery,
+    ) -> None:
+        self.paper_sections = discovery.paper_sections
+        self.unresolved_citations = discovery.unresolved_citations
+        self.discovery_complete = True
+        self._save_citation_status()
+        outline = discovery.outline
+        unique_papers_registry = discovery.registry
         # --- PHASE 2: ASSET GENERATION ---
         final_papers_list = list(unique_papers_registry.values())
         bibtex_str = self._generate_bibtex(final_papers_list)
@@ -174,7 +211,7 @@ class HybridLiteratureAgent:
         # --- PHASE 3: WRITING ---
         self._safe_print("✍️  Phase 3: Writing Introduction & Related Work...")
         latex_content = self._synthesize_content(
-            updated_outline, final_papers_list, cutoff_date
+            updated_outline, final_papers_list, discovery.cutoff_date
         )
 
         # --- PHASE 4: SAVING ---
@@ -183,7 +220,7 @@ class HybridLiteratureAgent:
             bibtex_str,
             citation_map,
             updated_outline,
-            outline_output_path,
+            f"{self.output_dir}/outline_v1.json",
         )
         self._safe_print(
             f"✅ Done! Literature Review Outputs saved to {self.output_dir}/"
@@ -216,11 +253,18 @@ class HybridLiteratureAgent:
 
     def _cached_search(self, search, query, limit, namespace="semantic_scholar_search"):
         if self.literature_cache is None:
-            return search(query, limit=limit)
-        return self.literature_cache.get_or_fetch(
-            namespace, {"query": query, "limit": limit},
-            lambda: search(query, limit=limit),
-        )
+            result = search(query, limit=limit)
+        else:
+            result = self.literature_cache.get_or_fetch(
+                namespace, {"query": query, "limit": limit},
+                lambda: search(query, limit=limit),
+            )
+        if self.capture_candidates:
+            with self.registry_lock:
+                self.preflight_candidates.append({
+                    "namespace": namespace, "query": query, "limit": limit, "records": result,
+                })
+        return result
 
     def _execute_tasks_in_parallel(
         self, tasks, outline, registry, processed_tasks_set, cutoff_date
@@ -352,6 +396,10 @@ class HybridLiteratureAgent:
             for future in as_completed(future_to_task):
                 task = future_to_task[future]
                 cands = future.result()
+                if self.capture_candidates:
+                    self.preflight_candidates.append({
+                        "namespace": "google_candidates", "task": task, "records": cands,
+                    })
                 if cands:
                     all_candidates_with_tasks.append({"candidates": cands, "task": task})
                 elif task["search_type"] == "targeted":

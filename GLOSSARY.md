@@ -15,6 +15,13 @@ _Avoid_: BibTeX error
 **Citation repair**:
 User-supplied bibliographic metadata and evidence resolving an **unresolved citation**.
 
+**Citation preflight**:
+A review of citation evidence before producing a draft or extension roadmap.
+
+**Citation dismissal**:
+A researcher's recorded decision not to repair a reported citation gap; not evidence
+that the gap is supported.
+
 **Incomplete draft**:
 A paper with visibly marked **unresolved citations**, requiring human repair before submission.
 

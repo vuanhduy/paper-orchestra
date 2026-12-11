@@ -145,6 +145,8 @@ def render_report(
     issues = unresolved["unresolved_citations"]
     lines += [
         f"- {issue['id']}: {_text(issue['hint'])} ({issue['reason']})."
+        + (f" Dismissed: {_text(issue['dismissal_reason'])}."
+           if issue.get("dismissal_reason") else "")
         for issue in issues
     ] or ["No individual citation misses recorded; this is not proof of exhaustive literature coverage."]
     lines += [

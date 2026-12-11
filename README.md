@@ -281,8 +281,9 @@ Provider selection never automatically falls back to another search service.
 
 ### Unresolved citations and local repair
 
-This local-manifest repair mechanism applies to paper writing. Assessment
-records its own citation misses but does not ingest `local_citations.json`.
+The existing local-manifest repair mechanism applies to ordinary paper writing.
+For an opt-in check-and-continue workflow shared with assessment, see
+[citation preflight](docs/citation-preflight.md).
 
 A missing citation match or unverifiable abstract no longer stops paper writing.
 The workflow logs an `ERROR` with a stable citation ID and writes

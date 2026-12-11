@@ -15,6 +15,7 @@
 import contextlib
 import io
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,6 +24,8 @@ from unittest.mock import patch
 with contextlib.redirect_stdout(io.StringIO()):
     from methods import paper_writer, paper_writer_with_plotting
 from utils.workflow_config import resolve_workflow_config
+from utils.llm_adapters import ConfigurationError
+from methods.agents.literature_review_agent import WritingDiscovery
 
 
 class PipelineBaselineTests(unittest.TestCase):
@@ -159,6 +162,61 @@ class PipelineBaselineTests(unittest.TestCase):
 
     def test_pipeline_with_plotting(self):
         self._run_pipeline(paper_writer_with_plotting, plotting=True)
+
+    def test_preflight_continuation_skips_outline_and_discovery_in_both_pipelines(self):
+        for module, plotting in ((paper_writer, False), (paper_writer_with_plotting, True)):
+            with self.subTest(plotting=plotting):
+                base = self.root / ("plotting" if plotting else "plain")
+                base.mkdir()
+                shutil.copytree(self.base / "raw_materials", base / "raw_materials")
+                discovery = WritingDiscovery({"saved": True}, {}, {}, [], "2022-10")
+
+                def finish(saved):
+                    self.assertIs(saved, discovery)
+                    output = base / "literature_agent_output"
+                    output.mkdir(exist_ok=True)
+                    for name in ("outline_v1.json", "updated_template.tex", "references.bib", "citation_map.json"):
+                        (output / name).write_text("{}")
+
+                def refine(**kwargs):
+                    pdf = base / "content_refinement_workdir" / "refined.pdf"
+                    pdf.write_bytes(b"%PDF")
+                    return str(pdf)
+
+                with patch.object(module, "OutlineAgent") as outline, patch.object(
+                    module, "HybridLiteratureAgent",
+                ) as literature, patch.object(
+                    module, "SectionWritingAgent",
+                ) as section, patch.object(
+                    module, "ContentRefinementAgent",
+                ) as refinement, contextlib.ExitStack() as stack, contextlib.redirect_stdout(io.StringIO()):
+                    literature.return_value.finish.side_effect = finish
+                    section.return_value.run.side_effect = lambda **kwargs: Path(
+                        kwargs["output_path"]
+                    ).write_text("draft")
+                    refinement.return_value.run.side_effect = refine
+                    if plotting:
+                        stack.enter_context(patch.object(module, "PlottingAgent")).return_value.run.return_value = []
+                    self.assertTrue(module.write_single_paper(
+                        str(base), str(self.template), research_cutoff="2022-10",
+                        preflight_discovery=discovery,
+                    ))
+                outline.assert_not_called()
+                literature.return_value.run.assert_not_called()
+                literature.return_value.finish.assert_called_once_with(discovery)
+
+    def test_preflight_continuation_never_deletes_existing_writeup(self):
+        writeup = self.base / "latex_writeup"
+        writeup.mkdir()
+        sentinel = writeup / "existing.txt"
+        sentinel.write_text("keep")
+        for module in (paper_writer, paper_writer_with_plotting):
+            with self.subTest(module=module.__name__), self.assertRaises(ConfigurationError):
+                module.write_single_paper(
+                    str(self.base), str(self.template),
+                    preflight_discovery=WritingDiscovery({}, {}, {}, [], "2022-10"),
+                )
+            self.assertEqual(sentinel.read_text(), "keep")
 
     def test_explicit_gemini_config_reaches_plotting_agent(self):
         config = resolve_workflow_config(
