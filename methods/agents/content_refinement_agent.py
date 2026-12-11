@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from utils.domain_profile import render_prompt
 import os
 import traceback
 import json
@@ -55,7 +56,7 @@ class ContentRefinementAgent:
         self.model_name = model_name
         self.workflow_config = workflow_config
         self.max_reflections = max_reflections
-        self.system_prompt = content_refinement_agent_system_prompt
+        self.system_prompt = render_prompt(content_refinement_agent_system_prompt)
         self.work_dir = work_dir
 
         os.makedirs(self.work_dir, exist_ok=True)

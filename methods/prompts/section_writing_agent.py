@@ -14,7 +14,7 @@
 
 from utils.prompt_utils import UNIVERSAL_NO_LEAKAGE_PROMPT
 
-section_writing_agent_prompt = """Role: Senior AI Researcher.
+section_writing_agent_prompt = """Role: [[role_title]].
 Task: Complete a research paper by writing the missing sections in a LaTeX template.
 
 You will be given a 'template.tex' file where some sections (e.g., Introduction, Related Work) are already written, and others are empty or missing.
@@ -44,13 +44,13 @@ CRITICAL INSTRUCTIONS:
 
 3. Citations:
    - The 'outline.json' provides a list of `citation_candidates` for specific subsections.
-   - You MUST use the exact keys found in `citation_map.json` (e.g., `\\cite{Hu2021LoraLowrank}`).
+   - You MUST use the exact keys found in `citation_map.json` (e.g., `\\cite{[[citation_key_example]]}`).
    - Content Enrichment: Read the `abstract` provided in `citation_map.json` for the papers you are citing. Use this context to write accurate, specific sentences about those works.
 
 4. Writing Content:
    - Write the missing sections following the 'outline.json' structure.
    - Use formal mathematical equations, notations, and definitions where appropriate and directly supported by the idea/log. DO NOT hallucinate incorrect or overly complex math just for the sake of it; keep it accurate and grounded in the provided context. Avoid overly colloquial summaries.
-   - Always provide detailed ablation studies and qualitative analysis of the experimental results, what works and what doesn't, and why.
+   - Always provide [[analysis_expectation]].
    - Nice to have: discuss the limitation and future work at the end.
    - If you want to put anything in Appendix, make sure the 'Appendix' section appears after the 'References' section, on a fresh new page.
 
@@ -65,7 +65,7 @@ CRITICAL INSTRUCTIONS:
    - Don't include "Figure x" in the caption text, the LaTeX template will handle the figure numbering.
 
 6. Style:
-   - Adopt the tone of a top-tier ML conference paper: dense, objective, and technical.
+   - Adopt the tone of a [[paper_tone]]: dense, objective, and technical.
    - Ensure your new LaTeX code matches the indentation and spacing style of the `template.tex`. Don't change the given style.
 
 OUTPUT FORMAT:

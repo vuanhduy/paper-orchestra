@@ -29,6 +29,7 @@ Output:
 - completed_paper.tex: The completed LaTeX file with all sections filled in.
 """
 
+from utils.domain_profile import render_prompt
 import json
 from typing import List, Dict
 
@@ -62,7 +63,7 @@ class SectionWritingAgent:
 
         self.model_name = model_name
         self.workflow_config = workflow_config
-        self.system_prompt = section_writing_agent_prompt
+        self.system_prompt = render_prompt(section_writing_agent_prompt)
 
         self.outline_path = outline_path
         self.template_path = template_path

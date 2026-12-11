@@ -331,6 +331,15 @@ Supply bibliographic text as plain text, not pre-escaped LaTeX: generated BibTeX
 escapes special characters in text fields and disambiguates keys without regard
 to capitalization.
 
+### Selecting a domain profile
+
+The writing and review prompts take their field-specific wording (role, venue, examples, figure style guide) from a **domain profile**: one JSON file under `profiles/`. Select it with `--domain_profile NAME` or the `PAPER_ORCHESTRA_DOMAIN_PROFILE` environment variable.
+
+- `ai_ml` (default) reproduces the original machine-learning-conference prompts exactly.
+- `real_time_cps` targets real-time and cyber-physical-systems robotics (routing, scheduling, task allocation) with generic IEEE/ACM-style venue wording and IEEE figure style guides in `profiles/style_guides/`.
+
+To add a field, copy a profile and change its values; every profile must define the same fields. Integrity rules are not profile fields. The profile is part of the citation preflight fingerprint, so changing it between `start` and `continue` is rejected. The assessment prompts are domain-neutral and unaffected. The diagram example pool and the LaTeX template are not part of a profile, so supply a template that matches the target venue.
+
 ### Reusing literature searches
 
 Successful OpenAlex/Semantic Scholar responses (including empty results) and verified arXiv
